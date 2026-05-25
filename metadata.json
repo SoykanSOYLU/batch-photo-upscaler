@@ -1,0 +1,6 @@
+{
+  "name": "Batch Photo Upscaler",
+  "description": "A premium, high-performance local batch photo upscaling application supporting 2K, 4K, and 8K resolutions with hardware acceleration metrics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
