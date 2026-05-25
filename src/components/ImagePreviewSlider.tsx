@@ -3,8 +3,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, useRef, useEffect } from 'react';
-import { Sparkles, Image as ImageIcon, Maximize2, ArrowLeftRight } from 'lucide-react';
+import React, { useState, useRef, useEffect } from 'react';
+import { 
+  MoveHorizontal, 
+  Sparkles, 
+  HelpCircle,
+  Maximize2
+} from 'lucide-react';
+import { translations, Lang } from '../utils/translations';
 
 interface ImagePreviewSliderProps {
   originalUrl: string;
@@ -14,6 +20,8 @@ interface ImagePreviewSliderProps {
   originalHeight: number;
   upscaledWidth: number;
   upscaledHeight: number;
+  lang: Lang;
+  theme: 'light' | 'dark';
 }
 
 export default function ImagePreviewSlider({
@@ -24,149 +32,183 @@ export default function ImagePreviewSlider({
   originalHeight,
   upscaledWidth,
   upscaledHeight,
+  lang,
+  theme,
 }: ImagePreviewSliderProps) {
-  const [sliderPos, setSliderPos] = useState(50); // 0 to 100 percentage
+  const [sliderPosition, setSliderPosition] = useState(50); // percentage (0-100)
+  const [isDragging, setIsDragging] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
-  const isDragging = useRef(false);
+  const t = translations[lang];
 
   const handleMove = (clientX: number) => {
     if (!containerRef.current) return;
     const rect = containerRef.current.getBoundingClientRect();
     const x = clientX - rect.left;
-    const percentage = Math.max(0, Math.min(100, (x / rect.width) * 100));
-    setSliderPos(percentage);
+    const position = Math.max(0, Math.min(100, (x / rect.width) * 100));
+    setSliderPosition(position);
   };
 
-  const handleMouseDown = () => {
-    isDragging.current = true;
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (!isDragging) return;
+    handleMove(e.clientX);
   };
 
-  const handleTouchStart = () => {
-    isDragging.current = true;
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (!isDragging) return;
+    if (e.touches[0]) {
+      handleMove(e.touches[0].clientX);
+    }
   };
 
   useEffect(() => {
-    const handleMouseUp = () => {
-      isDragging.current = false;
-    };
-
-    const handleMouseMove = (e: MouseEvent) => {
-      if (!isDragging.current) return;
-      handleMove(e.clientX);
-    };
-
-    const handleTouchMove = (e: TouchEvent) => {
-      if (!isDragging.current) return;
-      if (e.touches[0]) {
-        handleMove(e.touches[0].clientX);
-      }
-    };
-
+    const handleMouseUp = () => setIsDragging(false);
     window.addEventListener('mouseup', handleMouseUp);
-    window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('touchend', handleMouseUp);
-    window.addEventListener('touchmove', handleTouchMove);
-
     return () => {
       window.removeEventListener('mouseup', handleMouseUp);
-      window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('touchend', handleMouseUp);
-      window.removeEventListener('touchmove', handleTouchMove);
     };
   }, []);
 
+  const isDark = theme === 'dark';
+
   return (
-    <div className="flex flex-col bg-black border border-white/10 rounded-none overflow-hidden shadow-2xl" id="image-preview-slider-card">
-      {/* Title block */}
-      <div className="p-5 bg-[#050505] border-b border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3" id="preview-header">
-        <div className="flex items-center gap-2.5">
-          <Sparkles className="w-4 h-4 text-white animate-pulse" />
-          <div>
-            <h3 className="text-zinc-100 text-sm font-black italic uppercase tracking-tight">DIAGNOSTIC SPLIT WORKBENCH</h3>
-            <span className="text-[9.5px] text-zinc-500 font-mono truncate max-w-[280px] block uppercase tracking-wide mt-0.5">{filename}</span>
-          </div>
+    <div 
+      className={`border rounded-none p-4 flex flex-col space-y-4 animate-fade-in ${
+        isDark 
+          ? 'border-white/10 bg-zinc-900/30' 
+          : 'border-zinc-200 bg-white shadow-sm'
+      }`} 
+      id="preview-slider-card"
+    >
+      {/* 1. Header with details */}
+      <div 
+        className={`px-4 py-2.5 border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs font-sans rounded-none transition-colors ${
+          isDark 
+            ? 'border-white/5 text-zinc-400 bg-black/40' 
+            : 'border-zinc-200 text-zinc-800 bg-zinc-50'
+        }`} 
+        id="preview-slider-header"
+      >
+        <div className="flex items-center gap-2">
+          <Sparkles className={`w-3.5 h-3.5 shrink-0 ${isDark ? 'text-indigo-400' : 'text-indigo-600'}`} />
+          <span className="font-bold tracking-wider uppercase truncate max-w-xs">{filename}</span>
         </div>
         
-        {/* Dimensions tags */}
-        <div className="flex gap-2 text-[10px] font-mono tracking-wider uppercase font-bold" id="dimensions-badge-row">
-          <div className="bg-transparent border border-white/10 px-3 py-1.5 text-zinc-400">
-            SOURCE: <span className="text-white font-mono">{originalWidth} × {originalHeight}</span>
+        <div className="flex items-center gap-4 text-[10.5px] uppercase font-mono tracking-tight shrink-0">
+          <div>
+            <span className="text-zinc-500">{t.original}:</span> <strong className={isDark ? 'text-zinc-300' : 'text-zinc-950 font-black'}>{originalWidth} × {originalHeight}</strong>
           </div>
-          <div className="bg-white text-black px-3.5 py-1.5 font-sans font-black flex items-center gap-1 shadow-md">
-            UPSCALED: <span className="font-mono">{upscaledWidth} × {upscaledHeight}</span>
+          <span className="text-zinc-650">•</span>
+          <div>
+            <span className="text-indigo-500 font-bold">{t.upscaled}:</span> <strong className="text-emerald-500 font-black">{upscaledWidth} × {upscaledHeight}</strong>
           </div>
         </div>
       </div>
 
-      {/* Main interactive sliding area */}
+      {/* 2. Interactive comparative slider canvas frame */}
       <div 
         ref={containerRef}
-        className="relative h-[28rem] sm:h-[32rem] md:h-[35rem] bg-[#0A0A0A] select-none overflow-hidden cursor-ew-resize"
-        onMouseMove={(e) => { if (isDragging.current) handleMove(e.clientX); }}
-        onTouchMove={(e) => { if (isDragging.current && e.touches[0]) handleMove(e.touches[0].clientX); }}
-        id="slider-container-inner"
+        onMouseMove={handleMouseMove}
+        onTouchMove={handleTouchMove}
+        className={`relative aspect-[16/10] sm:aspect-[16/9] w-full select-none overflow-hidden cursor-ew-resize border touch-none bg-zinc-900 ${
+          isDark ? 'border-white/10' : 'border-zinc-250 shadow-inner'
+        }`}
+        id="comparative-canvas-box"
       >
-        {/* Base Layer: THE UPSCALED IMAGE */}
+        {/* Underlay canvas: ORIGINAL PHOTO */}
         <img 
-          src={upscaledUrl} 
-          alt="Upscaled UHD output"
+          src={originalUrl} 
+          alt="Original source" 
           className="absolute inset-0 w-full h-full object-contain pointer-events-none"
+          id="img-original-underlay"
           referrerPolicy="no-referrer"
-          id="img-upscaled-base"
         />
-
-        {/* Overlay Layer: THE ORIGINAL IMAGE (Clipped dynamically based on slider position) */}
+        
+        {/* Clipping Overlay panel: UPSCALED PHOTO */}
         <div 
-          className="absolute inset-0 overflow-hidden pointer-events-none"
-          style={{ width: `${sliderPos}%` }}
-          id="img-original-wrapper"
+          className="absolute inset-y-0 right-0 overflow-hidden"
+          style={{ left: `${sliderPosition}%` }}
+          id="img-upscaled-clipbox"
         >
-          <img 
-            src={originalUrl} 
-            alt="Original input"
-            className="absolute top-0 left-0 w-full h-full object-contain pointer-events-none"
-            style={{ width: containerRef.current?.getBoundingClientRect().width || '100%' }}
-            referrerPolicy="no-referrer"
-            id="img-original-overlay"
-          />
-        </div>
-
-        {/* Split separator bar handle */}
-        <div 
-          className="absolute top-0 bottom-0 w-[1.5px] bg-white cursor-ew-resize flex items-center justify-center pointer-events-none"
-          style={{ left: `${sliderPos}%` }}
-          id="split-bar-handle"
-        >
+          {/* We position the upscaled image shifted negatively so it matches coordinates with the underlay original */}
           <div 
-            onMouseDown={handleMouseDown}
-            onTouchStart={handleTouchStart}
-            className="w-8 h-8 rounded-none bg-black border border-white shadow-lg flex items-center justify-center font-bold text-white pointer-events-auto hover:bg-white hover:text-black transition-all -ml-[15px] focus:outline-none cursor-pointer"
-            id="drag-dot-control"
+            className="absolute inset-y-0 right-0 w-full h-full"
+            style={{ 
+              width: containerRef.current?.getBoundingClientRect().width || '100vw',
+              transform: `translateX(-${sliderPosition}%)`
+            }}
           >
-            <ArrowLeftRight className="w-4 h-4" />
+            <img 
+              src={upscaledUrl} 
+              alt="Upscaled ultra hd result" 
+              className="absolute inset-0 w-full h-full object-contain pointer-events-none"
+              id="img-upscaled-overlay"
+              referrerPolicy="no-referrer"
+            />
           </div>
         </div>
 
-        {/* Overlay Badge Left: ORIGINAL */}
-        <div className="absolute bottom-4 left-4 bg-black/85 border border-white/20 py-2 px-3.5 rounded-none flex items-center gap-1.5 text-[10px] font-bold text-zinc-300 tracking-widest uppercase italic pointer-events-none select-none" id="badge-left">
-          <ImageIcon className="w-3.5 h-3.5" />
-          ORIGINAL LOW-RES
+        {/* Vertical dividing rod handle bar line */}
+        <div 
+          className={`absolute inset-y-0 w-[2px] cursor-ew-resize -ml-[1px] ${
+            isDark ? 'bg-white' : 'bg-zinc-950'
+          }`}
+          style={{ left: `${sliderPosition}%` }}
+          id="slider-split-divider"
+        >
+          {/* Slider trigger drag button handle */}
+          <div 
+            onMouseDown={(e) => { e.preventDefault(); setIsDragging(true); }}
+            onTouchStart={(e) => { setIsDragging(true); }}
+            className={`absolute top-1/2 -translate-y-1/2 -left-4 w-8 h-8 rounded-full border flex items-center justify-center cursor-ew-resize select-none active:scale-95 transition-transform ${
+              isDark 
+                ? 'bg-black border-white text-white' 
+                : 'bg-white border-zinc-950 text-zinc-950 shadow-md'
+            }`}
+            id="slider-drag-trigger"
+          >
+            <MoveHorizontal className="w-4 h-4" />
+          </div>
         </div>
 
-        {/* Overlay Badge Right: UPSCALED */}
-        <div className="absolute bottom-4 right-4 bg-white border border-white py-2 px-3.5 rounded-none flex items-center gap-1.5 text-[10px] font-black text-black tracking-widest uppercase italic pointer-events-none select-none" id="badge-right">
-          <Sparkles className="w-3.5 h-3.5" />
-          UPSCALED UHD
-        </div>
-      </div>
-
-      {/* Action tips bar */}
-      <div className="bg-[#050505] p-4.5 border-t border-white/10 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 text-[10px] text-zinc-500 font-sans uppercase tracking-wider" id="preview-footer-tips">
-        <span className="flex items-center gap-2">
-          <Maximize2 className="w-3.5 h-3.5 text-white" /> Drag the center slide line left or right to compare pixel clarity.
+        {/* Static badges left and right */}
+        {/* ORIGINAL ID label badge */}
+        <span 
+          className={`absolute bottom-3 left-3 text-[9px] font-sans font-extrabold uppercase tracking-widest px-2.5 py-1 border select-none ${
+            isDark 
+              ? 'bg-black/85 text-zinc-400 border-white/10' 
+              : 'bg-white/85 text-zinc-550 border-zinc-200 shadow-sm'
+          }`}
+          id="badge-original-side"
+        >
+          {t.original}
         </span>
-        <span className="font-mono text-zinc-650 tracking-widest font-bold">MUTUAL FILENAME PRESERVING ACTIVE</span>
+
+        {/* UPSCALED ID label badge */}
+        <span 
+          className={`absolute bottom-3 right-3 text-[9px] font-sans font-black uppercase tracking-widest px-2.5 py-1 border select-none ${
+            isDark 
+              ? 'bg-black/90 text-emerald-400 border-emerald-900/40' 
+              : 'bg-white/90 text-emerald-700 border-emerald-300 shadow-sm'
+          }`}
+          id="badge-upscaled-side"
+        >
+          {t.upscaled} ULTRA-HD
+        </span>
       </div>
+
+      {/* Helper zoom guidance footer card */}
+      <div className="flex items-center justify-between text-[10.5px] uppercase tracking-wide px-1 text-zinc-500" id="preview-slider-footer">
+        <span className="flex items-center gap-1">
+          <HelpCircle className="w-3.5 h-3.5" />
+          {t.dragSlideTip}
+        </span>
+        <span className="hidden sm:inline font-mono">
+          SPLIT RATIO: {sliderPosition.toFixed(0)}% / {(100 - sliderPosition).toFixed(0)}%
+        </span>
+      </div>
+
     </div>
   );
 }

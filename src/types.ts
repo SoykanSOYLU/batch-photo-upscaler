@@ -39,6 +39,8 @@ export interface HardwareConfig {
   coreCount: number;
   vramLimitGb: number;
   engineMode: 'gpu' | 'cpu';
+  gpuName?: string;
+  isDiscreteGpu?: boolean;
 }
 
 export interface ProcessingLog {

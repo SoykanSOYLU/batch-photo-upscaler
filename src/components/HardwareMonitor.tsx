@@ -3,9 +3,19 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect, useState, useRef } from 'react';
-import { Terminal, Cpu, Zap, Database, BarChart3, ChevronDown, ChevronUp } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { 
+  ChevronUp, 
+  ChevronDown, 
+  Activity, 
+  Terminal, 
+  Cpu, 
+  Zap, 
+  Layers,
+  Thermometer
+} from 'lucide-react';
 import { ProcessingLog, HardwareConfig, UpscaleSettings } from '../types';
+import { translations, Lang } from '../utils/translations';
 
 interface HardwareMonitorProps {
   logs: ProcessingLog[];
@@ -13,6 +23,8 @@ interface HardwareMonitorProps {
   activeItemName: string | null;
   hardware: HardwareConfig;
   settings: UpscaleSettings;
+  lang: Lang;
+  theme: 'light' | 'dark';
 }
 
 export default function HardwareMonitor({
@@ -21,211 +33,243 @@ export default function HardwareMonitor({
   activeItemName,
   hardware,
   settings,
+  lang,
+  theme,
 }: HardwareMonitorProps) {
-  const [cpuLoad, setCpuLoad] = useState<number[]>([]);
-  const [gpuLoad, setGpuLoad] = useState(2);
-  const [vramUsage, setVramUsage] = useState(0.08); // GB
-  const [throughput, setThroughput] = useState(0); // MP/s
-  const [isMinimized, setIsMinimized] = useState(false);
-  const terminalEndRef = useRef<HTMLDivElement>(null);
+  const [isOpen, setIsOpen] = useState(false);
+  const [cpuUsage, setCpuUsage] = useState(0);
+  const [temp, setTemp] = useState(42);
+  const logsEndRef = useRef<HTMLDivElement>(null);
+  const t = translations[lang];
 
-  // Initialize/Update CPU threads values
+  // Auto-scroll logic for compilation logs
   useEffect(() => {
-    const threadCount = hardware.coreCount;
-    setCpuLoad(Array(threadCount).fill(1).map(() => Math.floor(Math.random() * 4) + 1));
-  }, [hardware.coreCount]);
+    if (isOpen && logsEndRef.current) {
+      logsEndRef.current.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [logs, isOpen]);
 
-  // Telemetry fluctuation during processing
+  // Simulate hardware fluctuation telemetry when processing
   useEffect(() => {
     let interval: NodeJS.Timeout;
-
+    
     if (isProcessing) {
       interval = setInterval(() => {
-        // Fluctuate CPU threads active loads
-        setCpuLoad(prev => prev.map(() => Math.floor(Math.random() * 25) + 70));
+        const usageBase = hardware.engineMode === 'gpu' ? 12 : 65;
+        const randomness = Math.floor(Math.random() * 25);
+        setCpuUsage(Math.min(99, usageBase + randomness));
         
-        // Fluctuate GPU engine activities
-        if (hardware.engineMode === 'gpu') {
-          setGpuLoad(Math.floor(Math.random() * 20) + 75);
-          setVramUsage(prev => {
-            const maxVal = settings.resolutionKey === '8k' ? 2.85 : settings.resolutionKey === '4k' ? 1.04 : 0.42;
-            const variation = (Math.random() - 0.5) * 0.05;
-            return Math.min(hardware.vramLimitGb, Math.max(0.2, maxVal + variation));
-          });
-        } else {
-          setGpuLoad(Math.floor(Math.random() * 8) + 10);
-          setVramUsage(Math.max(0.08, 0.12 + Math.random() * 0.04));
-        }
-
-        // Fluctuate processing speed (megapixels per sec)
-        const baseSpeed = settings.resolutionKey === '2k' ? 42.5 : settings.resolutionKey === '4k' ? 24.8 : 12.1;
-        const multiplier = hardware.engineMode === 'gpu' ? 1.8 : 0.8 + (hardware.coreCount * 0.12);
-        setThroughput(parseFloat((baseSpeed * multiplier + (Math.random() - 0.5) * 2).toFixed(1)));
-
-      }, 350);
-    } else {
-      // Idle state
-      interval = setInterval(() => {
-        setCpuLoad(prev => prev.map(() => Math.floor(Math.random() * 3) + 1));
-        setGpuLoad(Math.floor(Math.random() * 2) + 1);
-        setVramUsage(0.08);
-        setThroughput(0);
+        const tempBase = hardware.engineMode === 'gpu' ? 62 : 55;
+        const tempRand = Math.floor(Math.random() * 8);
+        setTemp(Math.min(95, tempBase + tempRand));
       }, 1000);
+    } else {
+      interval = setInterval(() => {
+        setCpuUsage(Math.max(2, Math.floor(Math.random() * 8)));
+        setTemp(Math.max(38, 38 + Math.floor(Math.random() * 4)));
+      }, 3000);
     }
 
     return () => clearInterval(interval);
-  }, [isProcessing, hardware.engineMode, hardware.coreCount, settings.resolutionKey, hardware.vramLimitGb]);
+  }, [isProcessing, hardware.engineMode]);
 
-  // Auto-scroll logs terminal
-  useEffect(() => {
-    if (terminalEndRef.current) {
-      terminalEndRef.current.scrollIntoView({ behavior: 'smooth' });
-    }
-  }, [logs]);
+  const maxCores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 8 : 8;
+  const isDark = theme === 'dark';
 
   return (
-    <div className="bg-black border-t border-white/10 transition-all duration-300 flex flex-col font-mono text-[11px] text-zinc-400" id="studio-hardware-monitor">
-      {/* Title Bar / Header */}
-      <div 
-        className="px-5 py-3.5 bg-black border-b border-white/10 flex items-center justify-between cursor-pointer select-none"
-        onClick={() => setIsMinimized(!isMinimized)}
-        id="hm-header"
+    <div 
+      className={`border-t flex flex-col transition-all duration-300 ${
+        isDark 
+          ? 'bg-black border-white/10 text-zinc-350' 
+          : 'bg-white border-zinc-200 text-zinc-805 shadow-[0_-4px_16px_rgba(0,0,0,0.03)]'
+      }`} 
+      id="hardware-telemetry-shelf"
+    >
+      
+      {/* 1. MINIMIZED SUMMARY TELEMETRY STRIP */}
+      <button
+        onClick={() => setIsOpen(!isOpen)}
+        className={`w-full px-6 py-2.5 flex flex-wrap items-center justify-between text-[11px] font-mono select-none transition-colors border-b ${
+          isDark 
+            ? 'hover:bg-zinc-950 border-white/5 text-zinc-400' 
+            : 'hover:bg-zinc-50 border-zinc-100 text-zinc-650'
+        }`}
+        id="telemetry-summary"
       >
-        <div className="flex items-center gap-2">
-          <Terminal className="w-4 h-4 text-zinc-400" />
-          <h3 className="font-sans font-black tracking-tight text-white uppercase text-xs italic">
-            HARDWARE & PIPELINE TELEMETRY
-          </h3>
-          {isProcessing && (
-            <span className="flex items-center gap-2 bg-white text-black px-2 py-0.5 rounded-none font-sans font-black text-[9px] tracking-widest animate-pulse">
-              ACTIVE ({throughput} MP/S)
+        <div className="flex items-center gap-6">
+          <div className="flex items-center gap-2">
+            <Activity className={`w-4 h-4 text-sky-502 ${isProcessing ? 'animate-pulse text-emerald-500' : 'text-zinc-500'}`} />
+            <span className={`font-sans font-black uppercase tracking-wider text-[10px] ${isDark ? 'text-zinc-300' : 'text-zinc-900'}`}>
+              {t.systemBoard}
             </span>
-          )}
-        </div>
-        <div className="flex items-center gap-4 text-zinc-500">
-          <div className="flex items-center gap-3 text-[9px] uppercase font-bold tracking-widest">
-            <span className="flex items-center gap-1 text-zinc-400"><Cpu className="w-3 h-3" /> CPU: {isProcessing ? 'UTILIZED' : 'IDLE'}</span>
-            <span className="flex items-center gap-1 text-zinc-400"><Zap className="w-3 h-3" /> GPU: {isProcessing && hardware.engineMode === 'gpu' ? 'ACCEL' : 'STANDBY'}</span>
           </div>
-          <button className="text-zinc-400 hover:text-white" id="btn-toggle-hm">
-            {isMinimized ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-          </button>
-        </div>
-      </div>
-
-      {/* Main Panel Content */}
-      {!isMinimized && (
-        <div className="grid grid-cols-1 md:grid-cols-12 h-60 divide-y md:divide-y-0 md:divide-x divide-white/10" id="hm-main-panel">
           
-          {/* Diagnostic Stats (Left 5 Columns) */}
-          <div className="md:col-span-5 p-5 flex flex-col justify-between overflow-y-auto space-y-4" id="hm-metrics-column">
-            {/* Title */}
-            <div className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest flex items-center gap-1.5 border-b border-white/5 pb-2">
-              <BarChart3 className="w-3.5 h-3.5" /> SANDBOX METRIC COORDINATOR
-            </div>
+          <div className="hidden sm:block w-[1px] h-3 bg-zinc-800" />
 
-            {/* Logical cores active visualizer */}
-            <div className="space-y-2" id="cores-grid-container">
-              <div className="flex justify-between text-[9px] tracking-wider uppercase text-zinc-500 font-bold">
-                <span>CPU CORES:</span>
-                <span className="text-zinc-300">
-                  {isProcessing ? 'HEAVY ACCELERATION' : 'STANDBY'} ({hardware.coreCount} UNITS)
-                </span>
-              </div>
-              <div className="grid grid-cols-8 gap-1.5" id="cores-grid">
-                {cpuLoad.map((load, idx) => (
-                  <div key={idx} className="bg-[#050505] p-1.5 border border-white/10 flex flex-col items-center justify-between h-11" id={`core-item-${idx}`}>
-                    <span className="text-[8px] text-zinc-655 font-black">C{idx+1}</span>
-                    <div className="w-full bg-black h-3 border border-white/5 overflow-hidden relative">
-                      <div 
-                        className={`absolute bottom-0 w-full transition-all duration-300 ${
-                          load > 80 ? 'bg-red-500' : load > 50 ? 'bg-zinc-400' : 'bg-white'
-                        }`}
-                        style={{ height: `${load}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
+          {/* Core Usage */}
+          <div className="flex items-center gap-2">
+            <Cpu className="w-3.5 h-3.5 text-zinc-505 shrink-0" />
+            <span className="uppercase tracking-tight text-zinc-500 text-[9.5px]">{t.cpuUtility}:</span>
+            <span className={`font-bold font-mono text-[10.5px] ${isProcessing ? 'text-amber-500 font-extrabold' : (isDark ? 'text-zinc-300' : 'text-zinc-900')}`}>
+              {cpuUsage}%
+            </span>
+          </div>
 
-            {/* GPU Core Load & VRAM Meters */}
-            <div className="grid grid-cols-2 gap-3" id="gpu-vram-meters-grid">
-              {/* GPU Load meter */}
-              <div className="bg-[#050505] border border-white/10 p-3 space-y-2" id="gpu-load-subpanel">
-                <div className="flex items-center justify-between text-[9px] font-bold uppercase tracking-wider text-zinc-500">
-                  <span>GPU ENGINE</span>
-                  <span className="text-white font-mono">{gpuLoad}%</span>
+          <div className="hidden md:block w-[1px] h-3 bg-zinc-800" />
+
+          {/* Engine Type */}
+          <div className="flex items-center gap-2">
+            <Zap className={`w-3.5 h-3.5 shrink-0 ${hardware.engineMode === 'gpu' ? 'text-yellow-500' : 'text-sky-500'}`} />
+            <span className="uppercase tracking-tight text-zinc-500 text-[9.5px]">{t.coreEng}:</span>
+            <span className={`font-bold text-[10px] ${isDark ? 'text-zinc-350' : 'text-zinc-850'}`}>
+              {hardware.engineMode === 'gpu' ? 'WebGL GPU acceleration' : `Local Pool Thread (${hardware.coreCount} Cores)`}
+            </span>
+          </div>
+
+          {/* Temperature sensor */}
+          <div className="hidden md:flex items-center gap-1.5">
+            <Thermometer className="w-3.5 h-3.5 text-red-500 shrink-0" />
+            <span className="uppercase text-zinc-505 text-[9.5px]">{lang === 'tr' ? 'SICAKLIK:' : 'TEMP:'}</span>
+            <span className={`font-mono font-bold text-[10px] ${temp > 70 ? 'text-red-550 animate-pulse' : (isDark ? 'text-zinc-300' : 'text-zinc-900')}`}>
+              {temp}°C
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-4">
+          {/* Active processing element marquee indicator */}
+          {isProcessing && activeItemName && (
+            <div className="hidden md:flex items-center gap-2 px-2.5 py-0.5 border border-blue-500/20 bg-blue-500/5 animate-pulse text-[10px] text-blue-400">
+              <span className="w-1.5 h-1.5 rounded-full bg-blue-400"></span>
+              <span className="uppercase font-bold tracking-wider">{t.compilerWorking}: {activeItemName}</span>
+            </div>
+          )}
+
+          <div className="flex items-center gap-1 cursor-pointer">
+            <span className="uppercase font-bold tracking-widest text-[9.5px]">{isOpen ? t.hideLogs : t.showLogs}</span>
+            {isOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
+          </div>
+        </div>
+      </button>
+
+      {/* 2. EXPANDED LOGS TERMINAL BOARD */}
+      {isOpen && (
+        <div 
+          className={`p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 transition-all animate-fade-in text-xs font-sans ${
+            isDark ? 'bg-zinc-950/95' : 'bg-zinc-50/95'
+          }`} 
+          id="hardware-expanded-board"
+        >
+          {/* Telemetry charts column */}
+          <div className="lg:col-span-4 space-y-4">
+            <h3 className={`text-[10px] tracking-[0.25em] font-extrabold uppercase ${isDark ? 'text-zinc-500' : 'text-zinc-700'}`}>
+              {lang === 'tr' ? 'DONANIM PERFORMANS RAYI' : 'RESOURCE METRICS PORT'}
+            </h3>
+            
+            <div className={`p-4 border space-y-4 ${isDark ? 'bg-black border-white/5' : 'bg-white border-zinc-200 shadow-sm'}`} id="expanded-telemetry-panels">
+              {/* CPU Meter */}
+              <div className="space-y-1.5">
+                <div className="flex justify-between font-mono text-[9.5px] text-zinc-500 uppercase">
+                  <span>{t.cpuLimit}</span>
+                  <span className={`font-bold ${isDark ? 'text-white' : 'text-zinc-950'}`}>{cpuUsage}%</span>
                 </div>
-                <div className="w-full bg-black border border-white/5 h-2 overflow-hidden">
+                {/* Meter graphic bar */}
+                <div className={`h-1.5 w-full overflow-hidden border ${isDark ? 'bg-zinc-900 border-white/5' : 'bg-zinc-100 border-zinc-250'}`}>
                   <div 
-                    className="bg-white h-full transition-all duration-300"
-                    style={{ width: `${gpuLoad}%` }}
+                    className={`h-full transition-all duration-300 ${cpuUsage > 80 ? 'bg-amber-500' : 'bg-blue-600'}`}
+                    style={{ width: `${cpuUsage}%` }}
                   />
                 </div>
+                <div className="flex justify-between text-[9px] text-zinc-550 uppercase">
+                  <span>{hardware.coreCount} / {maxCores} PHYSICAL THREADS INTUITION ACTIVE</span>
+                </div>
               </div>
 
-              {/* VRAM memory meter */}
-              <div className="bg-[#050505] border border-white/10 p-3 space-y-2" id="vram-load-subpanel">
-                <div className="flex items-center justify-between text-[9px] font-bold uppercase tracking-wider text-zinc-500">
-                  <span>VRAM MASS</span>
-                  <span className="text-white font-mono">{vramUsage.toFixed(2)} GB</span>
+              {/* Memory allocations */}
+              <div className="space-y-1.5">
+                <div className="flex justify-between font-mono text-[9.5px] text-zinc-500 uppercase">
+                  <span>{lang === 'tr' ? 'Kullanılan Bellek Limiti:' : 'Committed Memory Bounds:'}</span>
+                  <span className={`font-bold ${isDark ? 'text-white' : 'text-zinc-950'}`}>{hardware.engineMode === 'gpu' ? 'VRAM LIMIT' : 'RAM ALLOCATOR'}</span>
                 </div>
-                <div className="w-full bg-black border border-white/5 h-2 overflow-hidden">
+                {/* Meter graphic bar */}
+                <div className={`h-1.5 w-full overflow-hidden border ${isDark ? 'bg-zinc-900 border-white/5' : 'bg-zinc-100 border-zinc-250'}`}>
                   <div 
-                    className="bg-white h-full transition-all duration-300"
-                    style={{ width: `${(vramUsage / hardware.vramLimitGb) * 100}%` }}
+                    className="bg-purple-600 h-full transition-all duration-300"
+                    style={{ width: `${(hardware.vramLimitGb / 16) * 100}%` }}
                   />
                 </div>
+                <div className="flex justify-between text-[9px] text-zinc-550 uppercase">
+                  <span>{hardware.vramLimitGb} GB LIMIT CAPTURE BOUNDS</span>
+                </div>
+              </div>
+
+              {/* Diagnostics system adapter metadata info */}
+              <div className={`text-[9.5px] font-mono p-3 space-y-1 rounded-none uppercase ${isDark ? 'bg-zinc-900/50 text-zinc-400' : 'bg-zinc-50 text-zinc-700'}`}>
+                <div>Adapter: <strong className={isDark ? 'text-zinc-300' : 'text-zinc-950'}>{hardware.gpuName}</strong></div>
+                <div>Discrete Core: <strong className={hardware.isDiscreteGpu ? 'text-emerald-500' : 'text-amber-600'}>
+                  {hardware.isDiscreteGpu ? (lang === 'tr' ? 'EVET (GÜÇLÜ)' : 'YES (Dedicated)') : (lang === 'tr' ? 'HAYIR (DAHİLİ)' : 'NO (Integrated)')}
+                </strong></div>
+                <div>Render Target: <strong className={isDark ? 'text-zinc-300' : 'text-zinc-950'}>{settings.resolutionKey.toUpperCase()} UHD</strong></div>
+                <div>Denoise: <strong className={isDark ? 'text-zinc-300' : 'text-zinc-950'}>{settings.denoise}% Bilateral</strong></div>
               </div>
             </div>
+          </div>
 
-            {/* Active processing element tracker summary */}
-            <div className="text-[9.5px] uppercase tracking-wider font-bold text-zinc-500 flex justify-between items-center bg-[#050505] px-3 py-2 border border-white/10" id="pipeline-resource-banner">
-              <span>PIPELINE DISPATCH:</span>
-              <span className="text-white max-w-[180px] font-bold truncate">
-                {isProcessing && activeItemName ? activeItemName : 'STANDBY IDLE'}
+          {/* Scrolling output console column */}
+          <div className="lg:col-span-8 flex flex-col space-y-4">
+            <div className="flex items-center justify-between text-[10px] tracking-[0.25em] font-extrabold uppercase">
+              <span className={isDark ? 'text-zinc-500' : 'text-zinc-700'}>{t.pipelineLogs}</span>
+              <span className="font-mono text-[9px] uppercase tracking-normal p-0.5 border border-green-500/20 bg-green-500/5 text-green-500">
+                {lang === 'tr' ? '● BAĞLANTI SAKİN' : '● PIPELINE IDLE'}
               </span>
             </div>
-          </div>
 
-          {/* Scrolling Terminal Code Output (Right 7 columns) */}
-          <div className="md:col-span-7 p-5 flex flex-col h-full overflow-hidden bg-black" id="hm-terminal-column">
-            {/* Terminal Title */}
-            <div className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-3 border-b border-white/10 pb-2.5 flex justify-between items-center" id="terminal-title-container">
-              <span>DEBUG DISPATCH RASTER LOGS</span>
-              <span className="text-[8px] font-black text-black bg-white px-1.5 py-0.5 uppercase tracking-wider">AUTO-SYNC</span>
-            </div>
-            
-            {/* Logs Area */}
-            <div className="flex-1 overflow-y-auto space-y-1.5 pr-1 font-mono text-[10.5px] leading-normal scrollbar-thin scrollbar-thumb-zinc-800" id="terminal-logs-scroll">
+            {/* Scrolling console box */}
+            <div 
+              className={`flex-1 h-44 rounded-none border p-4 font-mono text-[10px] overflow-y-auto space-y-2 select-text ${
+                isDark 
+                  ? 'bg-[#030303] border-white/10 text-zinc-400' 
+                  : 'bg-white border-zinc-250 text-zinc-800 shadow-inner'
+              }`} 
+              id="logs-console"
+            >
               {logs.length === 0 ? (
-                <div className="text-zinc-650 italic py-6 text-center uppercase tracking-wide">
-                  COORDINATOR ONLINE. AWAITING TARGET IMAGES TO INIT FLUID METADATA...
+                <div className="text-zinc-500 italic p-2 text-center select-none uppercase tracking-wide mt-5">
+                  {lang === 'tr' ? 'Henüz hiçbir log sinyali üretilmedi. Toplu işlem başlattığınızda donanım ve işleme logları burada akacaktır.' : 'Pipeline idle. Trigger execute batch to stream diagnostic hardware compiler logs here.'}
                 </div>
               ) : (
-                logs.map((log) => (
-                  <div 
-                    key={log.id} 
-                    className={`flex items-start gap-2.5 ${
-                      log.type === 'error' ? 'text-red-400' :
-                      log.type === 'warning' ? 'text-amber-400' :
-                      log.type === 'success' ? 'text-emerald-400' :
-                      'text-zinc-400'
-                    }`}
-                    id={`log-${log.id}`}
-                  >
-                    <span className="text-zinc-600 shrink-0 font-bold">[{log.timestamp}]</span>
-                    <span className="break-all">{log.message}</span>
-                  </div>
-                ))
+                logs.map((log) => {
+                  let badgeColor = isDark ? 'text-zinc-500' : 'text-zinc-650';
+                  let termBorder = 'border-transparent';
+                  
+                  if (log.type === 'error') {
+                    badgeColor = 'text-red-500 font-bold';
+                    termBorder = isDark ? 'border-red-950/50 bg-red-950/10' : 'border-red-200 bg-red-50';
+                  } else if (log.type === 'success') {
+                    badgeColor = 'text-emerald-500 font-bold';
+                  } else if (log.type === 'warning') {
+                    badgeColor = 'text-amber-500 font-bold';
+                  }
+
+                  return (
+                    <div 
+                      key={log.id} 
+                      className={`text-[10px] px-2 py-1 flex items-start gap-2.5 transition-colors border leading-relaxed ${termBorder}`}
+                      id={`log-row-${log.id}`}
+                    >
+                      <span className="text-zinc-600 select-none font-sans mt-0.5 text-[8.5px]">{log.timestamp.split('T')[1]?.substring(0, 8) || '00:00:00'}</span>
+                      <span className={`${badgeColor} uppercase shrink-0 font-extrabold tracking-wide`}>[{log.type.toUpperCase()}]</span>
+                      <span className="break-all whitespace-pre-wrap select-all">{log.message}</span>
+                    </div>
+                  );
+                })
               )}
-              <div ref={terminalEndRef} />
+              <div ref={logsEndRef} />
             </div>
           </div>
-
         </div>
       )}
+
     </div>
   );
 }
