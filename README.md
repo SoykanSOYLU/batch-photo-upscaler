@@ -1,3 +1,5 @@
+Website Demo: https://photo-upscaler.vercel.app
+
 # ⚡ PixelForge - Local Batch Neural Image Upscaler Studio
 
 **PixelForge**, tarayıcınız üzerinde tamamen yerel (client-side) ve güvenli çalışan, yüksek kaliteli toplu görsel çözünürlük artırma (neural upscaling) ve piksel iyileştirme stüdyosudur. Dosyalarınızı hiçbir uzak sunucuya göndermeden, %100 gizlilik ve donanım hızlandırma ile cihazınızın gücünü kullanarak işler.
